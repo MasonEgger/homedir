@@ -64,7 +64,7 @@ ansible-playbook ansible/setup.yml --tags packages,dotfiles
 | `packages` | `packages.yml` | System | apt/brew packages, kubectl, just, lychee (all install to system paths) |
 | `user-tools` | `user-tools.yml` | Per-user | Oh My Zsh, Claude Code CLI, uv (all curl-based, install to `$HOME`) |
 | `dotfiles` | `dotfiles.yml` | Per-user | .zshrc, .vimrc, .tmux.conf, .gitconfig (with GPG/SSH key detection) |
-| `claude` | `claude.yml` | Per-user | .claude directory (settings, skills) + plugin installation from marketplace |
+| `claude` | `claude.yml` | Per-user | .claude directory (CLAUDE.md, rules, merged settings.json) + plugin installation from marketplace |
 | `homedir` | `homedir.yml` | Per-user | .homedir scripts, sets executable permissions |
 | `vale` | `vale.yml` | Mixed | Vale binary (system) + vale-styles repo clone to `~/Code/MasonEgger/vale-styles` + `.vale.ini` rendered from `.vale.ini.j2` (per-user) |
 | `git-hooks` | `git-hooks.yml` | Per-user | Global git hooks directory |
@@ -72,6 +72,13 @@ ansible-playbook ansible/setup.yml --tags packages,dotfiles
 | `obsidian` | `obsidian.yml` | Per-user | Obsidian — Homebrew cask on macOS; on Ubuntu, headless AppImage + bundled `obsidian-cli` + nvm/Node + `obsidian-headless` (`ob`) + two systemd `--user` services. Opt-in (`[never, obsidian]`): a bare `setup.yml` run skips it; run `--tags obsidian` explicitly |
 | `new-user` | `user.yml` | Both | Parameterized user provisioning driven by `new_user_*` vars: creates user, SSH bootstrap + hardening, per-user configs. Hidden tag (`[never, new-user]`) |
 | `mmegger` | `mmegger.yml` | Both | System packages, then `user.yml` with `new_user_name: mmegger`, then Tailscale. Obsidian is deliberately excluded (self-service post-login). Hidden tag (`[never, mmegger]`) |
+
+### Claude settings.json Merge
+
+`claude.yml` overwrites `~/.claude/CLAUDE.md` and `~/.claude/rules/` from the repo, but MERGES `~/.claude/settings.json` in three layers (later wins): the live file minus `claude_settings_removed_keys`, then the repo `.claude/settings.json`, then the machine-local keys from live (`model`, `theme`, `skipWorkflowUsageWarning`, `enabledPlugins`, `extraKnownMarketplaces`).
+Keys Claude Code writes on its own survive a deploy; pull the ones worth keeping into the repo copy.
+Deleting a key from the repo copy does not delete it from live machines: also add it to `claude_settings_removed_keys`.
+The repo `.claude/settings.json` is also the live project settings when Claude runs from this repo, so its `model` key overrides `/model` here.
 
 ### Target User Pattern
 
