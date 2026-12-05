@@ -7,14 +7,16 @@
 #      that no longer exists in the repo (e.g. error-handling.md after the
 #      consolidation refactor) is removed from live.
 #   3. MERGES ~/.claude/settings.json: repo-managed keys are written from the
-#      repo, but the machine-local keys (model, theme, skipWorkflowUsageWarning,
-#      enabledPlugins, extraKnownMarketplaces) are preserved from the live file.
-#      See the settings.json tasks below.
+#      repo, the machine-local keys (model, theme, skipWorkflowUsageWarning,
+#      enabledPlugins, extraKnownMarketplaces) keep their live values, and any
+#      live key the repo does not define is kept as-is. See the settings.json
+#      tasks below.
 #
 # Ad-hoc edits to CLAUDE.md and rules/ between deploys are lost on the next
-# run: that is the design. For settings.json, only the machine-local keys above
-# survive; repo-managed keys are overwritten. To persist a repo-managed change,
-# make it in the repo and commit.
+# run: that is the design. For settings.json, a live edit to a repo-managed key
+# is overwritten; to persist it, make it in the repo and commit. Keys Claude
+# Code adds on its own (via /config and the like) survive until you pull them
+# into the repo.
 #
 # Per-machine runtime files (history.jsonl, backups/, cache/, file-history/,
 # .credentials.json, .last-update-result.json, settings.local.json) are NOT
@@ -100,15 +102,22 @@
   become: "{{ target_user is defined }}"
   tags: claude
 
-# settings.json is MERGED, not overwritten. The repo owns most keys, but these
-# are machine-local and must survive every deploy. The repo copy still supplies
-# them as bootstrap defaults on a fresh machine (no live file), but never
-# overwrites an existing live value:
-#   model                    - the user's /model choice
-#   theme                    - per-machine appearance
-#   skipWorkflowUsageWarning - per-machine UX flag
-#   enabledPlugins           - owned by the claude-plugins script
-#   extraKnownMarketplaces   - owned by the claude-plugins script
+# settings.json is MERGED, not overwritten, in three layers (later wins):
+#   1. The live file, minus claude_settings_removed_keys. This keeps any key
+#      Claude Code writes on its own (agentPushNotifEnabled, modelSettings,
+#      new /config toggles) that the repo has not picked up yet.
+#   2. The repo copy. It owns every key it defines.
+#   3. The machine-local keys from the live file. The repo copy supplies them
+#      as bootstrap defaults on a fresh machine (no live file), but never
+#      overwrites an existing live value:
+#        model                    - the user's /model choice
+#        theme                    - per-machine appearance
+#        skipWorkflowUsageWarning - per-machine UX flag
+#        enabledPlugins           - owned by the claude-plugins script
+#        extraKnownMarketplaces   - owned by the claude-plugins script
+# Because layer 1 keeps unknown keys, deleting a key from the repo copy no
+# longer deletes it from live machines. To retire a key, delete it from the
+# repo copy AND add it to claude_settings_removed_keys below.
 - name: Read the live ~/.claude/settings.json if it exists
   ansible.builtin.slurp:
     src: "{{ target_home }}/.claude/settings.json"
@@ -118,30 +127,45 @@
   become: "{{ target_user is defined }}"
   tags: claude
 
-- name: Extract the machine-local keys to preserve across the deploy
+- name: Split the live settings into unmanaged and machine-local keys
   ansible.builtin.set_fact:
+    claude_settings_unmanaged: >-
+      {{
+        claude_settings_live
+        | dict2items
+        | rejectattr('key', 'in', claude_settings_removed_keys)
+        | items2dict
+      }}
     claude_settings_local: >-
       {{
-        ((claude_settings_live_raw.content | b64decode | from_json)
-          if claude_settings_live_raw.content is defined else {})
+        claude_settings_live
         | dict2items
         | selectattr('key', 'in', claude_settings_machine_local_keys)
         | items2dict
       }}
   vars:
+    claude_settings_live: >-
+      {{
+        (claude_settings_live_raw.content | b64decode | from_json)
+          if claude_settings_live_raw.content is defined else {}
+      }}
     claude_settings_machine_local_keys:
       - model
       - theme
       - skipWorkflowUsageWarning
       - enabledPlugins
       - extraKnownMarketplaces
+    # Keys to delete from live machines. Add a key here when you delete it
+    # from the repo copy; otherwise layer 1 keeps the stale live value.
+    claude_settings_removed_keys: []
   when: claude_dir.stat.exists
   tags: claude
 
-- name: Install ~/.claude/settings.json (repo baseline, machine-local keys preserved)
+- name: Install ~/.claude/settings.json (live extras, then repo, then machine-local)
   ansible.builtin.copy:
     content: >-
-      {{ (lookup('file', dotfiles_dir ~ '/.claude/settings.json') | from_json
+      {{ (claude_settings_unmanaged
+          | combine(lookup('file', dotfiles_dir ~ '/.claude/settings.json') | from_json)
           | combine(claude_settings_local)) | to_nice_json(indent=2) }}
     dest: "{{ target_home }}/.claude/settings.json"
     mode: '0644'
