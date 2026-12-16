@@ -39,9 +39,8 @@ the content-design plugin's `references/ai-tells.md` file.
 
 Follow this exact sequence for every commit:
 
-1. Run `/bpe:session-summary` to update `.ai-sessions/` with the current session state.
-2. Run `/bpe:commit-message` to generate the commit message in `commit-msg.md`.
-3. Stage files and commit with `git commit -S -F commit-msg.md`.
-4. Run `/init` to update the project CLAUDE.md with any structural changes.
+1. Run `/bpe:commit-message` to generate the commit message in `commit-msg.md`.
+2. Stage files and commit with `git commit -S -F commit-msg.md`.
+3. Run `/init` to update the project CLAUDE.md with any structural changes.
 
 `commit-msg.md` must be gitignored. Never stage it; if it's not in `.gitignore`, add it.
