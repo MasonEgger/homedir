@@ -1,5 +1,6 @@
 ---
-# Git Hooks Installation Tasks
+# Git Hooks Tasks
+# core.hooksPath in the gitconfig template points at this directory, so it must exist.
 - name: Ensure ~/.config/git/hooks directory exists
   ansible.builtin.file:
     path: "{{ target_home }}/.config/git/hooks"
@@ -10,21 +11,11 @@
   become: "{{ target_user is defined }}"
   tags: git-hooks
 
-- name: Install global git hooks
-  ansible.builtin.copy:
-    src: "{{ dotfiles_dir }}/.config/git/hooks/"
-    dest: "{{ target_home }}/.config/git/hooks/"
-    mode: '0755'
-    owner: "{{ target_user | default(omit) }}"
-    group: "{{ target_user | default(omit) }}"
-  become: "{{ target_user is defined }}"
-  tags: git-hooks
-
-- name: Ensure git hooks are executable
+# The pre-commit hook that asked for a session summary on every commit is retired.
+# A copy task never deletes, so remove the file an earlier run installed.
+- name: Remove the retired session-summary pre-commit hook
   ansible.builtin.file:
     path: "{{ target_home }}/.config/git/hooks/pre-commit"
-    mode: '0755'
-    owner: "{{ target_user | default(omit) }}"
-    group: "{{ target_user | default(omit) }}"
+    state: absent
   become: "{{ target_user is defined }}"
   tags: git-hooks
